@@ -53,6 +53,7 @@ print(f"Connected to {db_host}:{db_port}/{db_name} as {db_user}")
 
 import requests
 import hashlib
+from urllib.parse import quote
 
 SEED_DESTINATIONS = [
     "Auckland, New Zealand", "Queenstown, New Zealand", "Rotorua, New Zealand",
@@ -67,20 +68,29 @@ SEED_DESTINATIONS = [
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
 WIKI_API = "https://en.wikipedia.org/api/rest_v1"
 
+# Wikipedia requires a User-Agent header
+HEADERS = {"User-Agent": "DatabricksCapstoneProject/1.0 (educational)"}
+
 
 def fetch_destination_data(location: str) -> dict:
     """Fetch geo + wiki data for a single destination."""
     # Geocode
-    resp = requests.get(GEOCODE_URL, params={"name": location, "count": 1}, timeout=10)
+    resp = requests.get(GEOCODE_URL, params={"name": location, "count": 1}, timeout=15)
+    resp.raise_for_status()
     results = resp.json().get("results", [])
     if not results:
+        print(f"    Geocoding failed for: {location}")
         return None
     geo = results[0]
 
-    # Wiki summary
-    search_name = geo["name"]
-    wiki_resp = requests.get(f"{WIKI_API}/page/summary/{search_name}", timeout=10)
-    wiki_data = wiki_resp.json() if wiki_resp.status_code == 200 else {}
+    # Wiki summary — URL-encode the page name
+    search_name = quote(geo["name"], safe="")
+    wiki_resp = requests.get(f"{WIKI_API}/page/summary/{search_name}", headers=HEADERS, timeout=15)
+    if wiki_resp.status_code == 200:
+        wiki_data = wiki_resp.json()
+    else:
+        print(f"    Wiki API returned {wiki_resp.status_code} for {geo['name']}")
+        wiki_data = {}
 
     dest_id = hashlib.sha256(f"{geo['name']}_{geo.get('country','')}".encode()).hexdigest()[:16]
 
@@ -91,7 +101,7 @@ def fetch_destination_data(location: str) -> dict:
         "latitude": geo["latitude"],
         "longitude": geo["longitude"],
         "description": wiki_data.get("description", ""),
-        "wiki_summary": wiki_data.get("extract", ""),
+        "wiki_summary": wiki_data.get("extract", location),  # fallback to location name if no wiki
     }
 
 
@@ -101,13 +111,18 @@ destinations = []
 for loc in SEED_DESTINATIONS:
     try:
         data = fetch_destination_data(loc)
-        if data and data["wiki_summary"]:
+        if data:
             destinations.append(data)
             print(f"  OK: {data['name']}, {data['country']}")
     except Exception as e:
-        print(f"  SKIP: {loc} ({e})")
+        print(f"  SKIP: {loc} ({type(e).__name__}: {e})")
 
-print(f"\nFetched {len(destinations)} destinations with wiki summaries.")
+print(f"\nFetched {len(destinations)} destinations.")
+
+if len(destinations) == 0:
+    print("ERROR: No destinations fetched. Check network connectivity.")
+    print("Serverless compute may block outbound HTTP. Try a dedicated cluster.")
+    dbutils.notebook.exit("No destinations fetched — check network/cluster type.")
 
 # COMMAND ----------
 
@@ -118,10 +133,22 @@ print(f"\nFetched {len(destinations)} destinations with wiki summaries.")
 
 import pandas as pd
 from pyspark.sql import SparkSession
+from pyspark.sql.types import StructType, StructField, StringType, DoubleType
+
+# Define schema explicitly (avoids empty inference errors)
+schema = StructType([
+    StructField("id", StringType(), False),
+    StructField("name", StringType(), False),
+    StructField("country", StringType(), True),
+    StructField("latitude", DoubleType(), True),
+    StructField("longitude", DoubleType(), True),
+    StructField("description", StringType(), True),
+    StructField("wiki_summary", StringType(), True),
+])
 
 # Create Spark DataFrame from the fetched data
 destinations_pdf = pd.DataFrame(destinations)
-destinations_sdf = spark.createDataFrame(destinations_pdf)
+destinations_sdf = spark.createDataFrame(destinations_pdf, schema=schema)
 
 # Show the data processed through Spark
 print(f"Spark DataFrame: {destinations_sdf.count()} rows, {len(destinations_sdf.columns)} columns")
