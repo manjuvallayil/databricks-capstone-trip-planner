@@ -341,8 +341,15 @@ def get_destination_info(location: str) -> dict:
     """
     try:
         geo = weather_broker.geocode(location)
-        wiki = wiki_broker.get_page_summary(geo["name"])
-        nearby = wiki_broker.get_nearby_attractions(geo["latitude"], geo["longitude"], limit=5)
+        
+        # Wiki may fail with 403 on some environments — handle gracefully
+        try:
+            wiki = wiki_broker.get_page_summary(geo["name"])
+            nearby = wiki_broker.get_nearby_attractions(geo["latitude"], geo["longitude"], limit=5)
+        except Exception:
+            wiki = {"note": "Wikipedia data unavailable from this environment"}
+            nearby = []
+
         current = weather_broker.get_current(geo["latitude"], geo["longitude"])
         air = weather_broker.get_air_quality(geo["latitude"], geo["longitude"])
 

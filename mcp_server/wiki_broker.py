@@ -9,6 +9,12 @@ import requests
 _WIKI_API = "https://en.wikipedia.org/api/rest_v1"
 _WIKI_ACTION_API = "https://en.wikipedia.org/w/api.php"
 
+# Wikipedia requires a descriptive User-Agent to avoid 403 blocks
+_HEADERS = {
+    "User-Agent": "DatabricksCapstoneProject/1.0 (https://github.com/manjuvallayil/databricks-capstone-trip-planner; educational project)",
+    "Accept": "application/json",
+}
+
 
 def get_page_summary(title: str) -> dict:
     """Get a Wikipedia page summary for a destination.
@@ -19,12 +25,12 @@ def get_page_summary(title: str) -> dict:
     Returns:
         dict with: title, description, extract (text summary), thumbnail_url
     """
-    resp = requests.get(f"{_WIKI_API}/page/summary/{title}", timeout=10)
+    resp = requests.get(f"{_WIKI_API}/page/summary/{title}", headers=_HEADERS, timeout=10)
     if resp.status_code == 404:
         # Try searching
         search_result = search_pages(title, limit=1)
         if search_result:
-            resp = requests.get(f"{_WIKI_API}/page/summary/{search_result[0]['title']}", timeout=10)
+            resp = requests.get(f"{_WIKI_API}/page/summary/{search_result[0]['title']}", headers=_HEADERS, timeout=10)
         else:
             return {"error": f"No Wikipedia page found for '{title}'"}
 
@@ -53,7 +59,7 @@ def search_pages(query: str, limit: int = 5) -> list[dict]:
         "srlimit": limit,
         "format": "json",
     }
-    resp = requests.get(_WIKI_ACTION_API, params=params, timeout=10)
+    resp = requests.get(_WIKI_ACTION_API, params=params, headers=_HEADERS, timeout=10)
     resp.raise_for_status()
     results = resp.json().get("query", {}).get("search", [])
     return [
@@ -85,7 +91,7 @@ def get_nearby_attractions(lat: float, lon: float, radius_m: int = 10000, limit:
         "gslimit": limit,
         "format": "json",
     }
-    resp = requests.get(_WIKI_ACTION_API, params=params, timeout=10)
+    resp = requests.get(_WIKI_ACTION_API, params=params, headers=_HEADERS, timeout=10)
     resp.raise_for_status()
     results = resp.json().get("query", {}).get("geosearch", [])
     return [
