@@ -2,6 +2,12 @@
 
 An AI-powered trip planning application built on Databricks combining Spark data pipelines, Lakebase (Postgres + pgvector) for storage and vector search, Open-Meteo weather + Wikimedia destination APIs, a Databricks App frontend, and an MCP agent with tools that can both read and write to the database.
 
+**GitHub Repo**: https://github.com/manjuvallayil/databricks-capstone-trip-planner
+
+**Live Apps**:
+- Frontend: https://trip-planner-app-7474645954729443.aws.databricksapps.com/
+- MCP Server: https://mcp-server-trip-planner-7474645954729443.aws.databricksapps.com/
+
 ## Architecture
 
 ```
