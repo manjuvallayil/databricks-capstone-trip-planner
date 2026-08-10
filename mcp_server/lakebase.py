@@ -52,12 +52,15 @@ def get_connection():
     )
 
 
-def run_query(sql: str, params: tuple = ()) -> list[dict]:
-    """Run a read query and return rows as list of dicts."""
+def run_query(sql: str, **params) -> list[dict]:
+    """Run a read query and return rows as list of dicts.
+    
+    Use :name placeholders in SQL and pass values as keyword args:
+        run_query("SELECT * FROM trips WHERE id = :tid", tid="abc123")
+    """
     conn = get_connection()
     try:
-        rows = conn.run(sql, *params) if params else conn.run(sql)
-        # Get column names from the description
+        rows = conn.run(sql, **params) if params else conn.run(sql)
         if conn.columns:
             cols = [col["name"] for col in conn.columns]
             return [dict(zip(cols, row)) for row in rows]
@@ -66,11 +69,15 @@ def run_query(sql: str, params: tuple = ()) -> list[dict]:
         conn.close()
 
 
-def run_write(sql: str, params: tuple = ()) -> int:
-    """Run an INSERT/UPDATE/DELETE and return affected rows (approximate)."""
+def run_write(sql: str, **params) -> int:
+    """Run an INSERT/UPDATE/DELETE.
+    
+    Use :name placeholders in SQL and pass values as keyword args:
+        run_write("INSERT INTO x (id) VALUES (:id)", id="abc123")
+    """
     conn = get_connection()
     try:
-        conn.run(sql, *params) if params else conn.run(sql)
+        conn.run(sql, **params) if params else conn.run(sql)
         return 1
     finally:
         conn.close()

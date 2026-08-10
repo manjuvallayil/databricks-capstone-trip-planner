@@ -68,7 +68,7 @@ def search_destinations(query: str, limit: int = 5) -> dict:
             ORDER BY e.embedding <=> :emb::vector
             LIMIT :lim
         """
-        results = lakebase.run_query(sql, (emb_str, emb_str, limit))
+        results = lakebase.run_query(sql, emb=emb_str, lim=limit)
         return {"status": "success", "query": query, "results": results}
     except Exception as e:
         logger.exception("search_destinations failed")
@@ -125,7 +125,7 @@ def plan_itinerary(trip_id: str, preferences: str = "") -> dict:
     try:
         # Get trip details
         trip_rows = lakebase.run_query(
-            "SELECT * FROM trips WHERE id = :tid", (trip_id,)
+            "SELECT * FROM trips WHERE id = :tid", tid=trip_id
         )
         if not trip_rows:
             return {"status": "error", "message": f"Trip '{trip_id}' not found."}
@@ -134,7 +134,7 @@ def plan_itinerary(trip_id: str, preferences: str = "") -> dict:
 
         # Get destinations for this trip
         dests = lakebase.run_query(
-            "SELECT * FROM destinations WHERE trip_id = :tid", (trip_id,)
+            "SELECT * FROM destinations WHERE trip_id = :tid", tid=trip_id
         )
         if not dests:
             return {"status": "error", "message": "No destinations added to this trip yet."}
@@ -142,7 +142,7 @@ def plan_itinerary(trip_id: str, preferences: str = "") -> dict:
         # Get activities
         dest_ids = [d["id"] for d in dests]
         activities = lakebase.run_query(
-            "SELECT * FROM activities WHERE destination_id = ANY(:dids)", (dest_ids,)
+            "SELECT * FROM activities WHERE destination_id = ANY(:dids)", dids=dest_ids
         )
 
         # Get weather for each destination
@@ -204,7 +204,7 @@ def add_activity(trip_id: str, destination_name: str, activity_name: str,
         # Find destination
         dests = lakebase.run_query(
             "SELECT id FROM destinations WHERE trip_id = :tid AND name ILIKE :name",
-            (trip_id, f"%{destination_name}%")
+            tid=trip_id, name=f"%{destination_name}%"
         )
         if not dests:
             return {"status": "error", "message": f"Destination '{destination_name}' not found in trip."}
@@ -217,7 +217,7 @@ def add_activity(trip_id: str, destination_name: str, activity_name: str,
             """INSERT INTO activities (id, destination_id, name, category, outdoor, created_at)
                VALUES (:id, :did, :name, :cat, TRUE, NOW())
                ON CONFLICT (id) DO NOTHING""",
-            (activity_id, dest_id, activity_name, "general")
+            id=activity_id, did=dest_id, name=activity_name, cat="general"
         )
 
         # Create itinerary item
@@ -226,7 +226,7 @@ def add_activity(trip_id: str, destination_name: str, activity_name: str,
             """INSERT INTO itinerary_items (id, trip_id, destination_id, activity_id, day_date, time_slot, notes, created_at)
                VALUES (:id, :tid, :did, :aid, :day, :time, :notes, NOW())
                ON CONFLICT (id) DO NOTHING""",
-            (item_id, trip_id, dest_id, activity_id, day_date, time_slot, notes)
+            id=item_id, tid=trip_id, did=dest_id, aid=activity_id, day=day_date, time=time_slot, notes=notes
         )
 
         return {
@@ -257,7 +257,7 @@ def build_packing_list(trip_id: str) -> dict:
     try:
         # Get destinations
         dests = lakebase.run_query(
-            "SELECT * FROM destinations WHERE trip_id = :tid", (trip_id,)
+            "SELECT * FROM destinations WHERE trip_id = :tid", tid=trip_id
         )
         if not dests:
             return {"status": "error", "message": "No destinations in this trip."}
@@ -307,7 +307,7 @@ def build_packing_list(trip_id: str) -> dict:
                 """INSERT INTO packing_items (id, trip_id, item_name, category, reason, checked)
                    VALUES (:id, :tid, :item, :cat, :reason, FALSE)
                    ON CONFLICT (id) DO NOTHING""",
-                (item_id, trip_id, item["item"], item["category"], item["reason"])
+                id=item_id, tid=trip_id, item=item["item"], cat=item["category"], reason=item["reason"]
             )
 
         return {
